@@ -1,0 +1,174 @@
+================================================================================
+  MICROPHONE (GOOGLE VOICE HAT) + SoX PIPELINE — FULL SPECIFICATION (.txt)
+================================================================================
+
+  Capture card ALSA id: CARD=sndrpigooglevoi (snd_rpi_googlevoicehat_soundcar).
+  Locked pipeline: mono arecord raw.wav → SoX chain → final.wav
+
+  Canonical code: cry_lcd_onefile.py (audio half), cry_audio.py, record.py
+  Companion file: LCD_SPEC.txt (TFT only — separate)
+  Combined:        LCD_MIC_SPEC.txt (LCD + mic in one document)
+
+================================================================================
+0 — ALL-ZERO MIC PCM (correct WAV size, ``max_abs`` / ``rms`` == 0)
+================================================================================
+
+  If ``python`` / ``numpy`` / ``arecord`` show **every sample == 0**, Python cannot fix it —
+  the kernel/driver is delivering silence. Required checks (do in order):
+
+    1. **Device tree** — ``/boot/firmware/config.txt`` (Bookworm) must include:
+
+           dtparam=i2s=on
+           dtoverlay=googlevoicehat-soundcard
+
+       Reboot. Confirm ``arecord -l`` lists ``sndrpigooglevoi``.
+
+    2. **Physical** — HAT fully seated; onboard MEMS / mic path intact (Voice HAT v1 boards vary).
+
+    3. **Mixer** — ``alsamixer`` (F6 → Voice HAT card), unmute any **Capture / Mic / PGA**.
+
+    4. **Stale ALSA config** — ``rm ~/.asoundrc`` (and check ``/etc/asound.conf``), reboot.
+
+    5. **Playback test** — ``aplay -D plughw:CARD=sndrpigooglevoi,DEV=0 test.wav`` (default device often fails with busy/wrong route).
+
+    6. **Duplicate lines** — only one ``[all]`` block needs ``dtparam=i2s=on`` + ``dtoverlay=googlevoicehat-soundcard``; remove accidental duplicates from repeated ``tee -a``.
+
+  PhilCry runs ``voicehat_alsa.maybe_voicehat_amixer_init`` once at startup when CONFIG
+  ``voicehat_amixer_init`` is True and ``arecord_device`` mentions the Voice HAT — best-effort only.
+
+================================================================================
+1 — ALSA DEVICE IDENTITY
+================================================================================
+
+  Example arecord -l line (numeric index can change; name is stable):
+
+    card 2: sndrpigooglevoi [snd_rpi_googlevoicehat_soundcar], device 0:
+      Google voiceHAT SoundCard HiFi voicehat-hifi-0
+
+  Portable -D string (use this in scripts):
+
+    plughw:CARD=sndrpigooglevoi,DEV=0
+
+  Prefer CARD=name form; do not hardcode only hw:2,0 for portability.
+
+================================================================================
+2 — LOCKED ARECORD PARAMETERS
+================================================================================
+
+  ARECORD_DEVICE = "plughw:CARD=sndrpigooglevoi,DEV=0"
+
+  Important for ``hw:CARD=sndrpigooglevoi,DEV=0`` (hardware PCM device):
+
+    • Many Voice HAT installs expose **only stereo** at ``hw:`` — mono ``-c 1`` fails with
+      ``Channels count non available``. Use ``plughw:…`` for mono, **or** PhilCry retries ``-c 2``
+      automatically when that error appears.
+
+    • Hardware capture is often **S32_LE only** — ``S16_LE`` may fail with
+      ``Sample format non available``. PhilCry can automatically retry ``S32_LE`` when ALSA reports it.
+
+  Flags (do not change randomly — SoX tuning assumes this capture):
+
+    -f S32_LE
+    -r 48000
+    -c 1          (MONO — required)
+    -d 5          (seconds; RECORD_SEC = 5 in code)
+
+  Output filename (default in repo): raw.wav
+  Working directory: same folder as the Python script (Path(__file__).parent).
+
+  Full shell equivalent:
+
+    arecord \
+      -D plughw:CARD=sndrpigooglevoi,DEV=0 \
+      -f S32_LE \
+      -r 48000 \
+      -c 1 \
+      -d 5 \
+      raw.wav
+
+PhilCry ``audio_capture.py`` adds ``-t wav`` so the file is always a real WAVE container.
+Some ALSA builds write WAVE_FORMAT_EXTENSIBLE (0xFFFE) headers; PhilCry decodes those manually as well as plain PCM (1).
+Some ALSA setups otherwise write headerless PCM into a ``*.wav`` filename (SoX then yields silence).
+
+Optional CONFIG ``audio_arecord_use_raw``: True uses ``arecord -t raw`` (no RIFF) and tells SoX the sample encoding explicitly.
+
+================================================================================
+3 — PREFLIGHT (CLEAR STUCK CAPTURE)
+================================================================================
+
+    sudo pkill -9 arecord
+
+  Uses sudo — may ask password; can block if sudo waits for TTY.
+  Non-sudo pkill may work for same-user processes only.
+
+================================================================================
+4 — SoX POST-PROCESS (LOCKED)
+================================================================================
+
+  Input:   raw.wav
+  Output:  final.wav
+
+  Exact argv order (cry_audio.py / cry_lcd_onefile.py):
+
+    sox raw.wav final.wav \
+      highpass 200 \
+      lowpass 9000 \
+      compand 0.05,0.2 -90,-90,-60,-28,-12,-3 0 -90 0.1 \
+      gain -n \
+      gain +4
+
+  One line:
+
+    sox raw.wav final.wav highpass 200 lowpass 9000 compand 0.05,0.2 -90,-90,-60,-28,-12,-3 0 -90 0.1 gain -n gain +4
+
+  Stage meaning
+  -------------
+    highpass 200       Cut sub-bass rumble.
+    lowpass 9000      Band-limit speech/cry-ish content.
+    compand …         Riding levels (quiet vs loud).
+    gain -n            Normalize safely.
+    gain +4           Output boost (+4 dB starting point).
+
+  Human tuning AFTER listening
+  -----------------------------
+    Too quiet     → raise last gain toward +5 … +6 dB (watch clipping).
+    Too noisy      → lower last gain toward +3 dB.
+    Crackle/clipping → gain too high; reduce last gain first.
+
+  Limitation: broadband noise rises with boost; serious NR needs ML/other tools — not SoX alone.
+
+================================================================================
+5 — WAV FILE PATHS (DEFAULT IN CODE)
+================================================================================
+
+  RAW_WAV    = WORKDIR / "raw.wav"
+  FINAL_WAV  = WORKDIR / "final.wav"
+
+  WORKDIR = directory containing cry_lcd_onefile.py (when run normally).
+
+================================================================================
+6 — LINUX / PYTHON DEPS FOR THIS AUDIO PATH
+================================================================================
+
+  APT (required):
+
+    sudo apt install sox alsa-utils
+
+  Optional alongside full project (LCD+mic):
+
+    sudo apt install python3-dev python3-rpi-lgpio
+
+  Pure shell test (no Python):
+
+    arecord … raw.wav && sox raw.wav final.wav ...
+
+================================================================================
+7 — ALSA MIXER LIMITATION (REFERENCE)
+================================================================================
+
+  Voice HAT may expose few or no Capture sliders — volume/sensitivity tuning may
+  be only via capture format and SoX gain chain, not alsamixer F6 tweaks.
+
+================================================================================
+END MIC_SPEC.txt — sync with cry_lcd_onefile.py / cry_audio.py
+================================================================================

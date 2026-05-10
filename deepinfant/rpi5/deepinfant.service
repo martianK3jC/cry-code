@@ -1,0 +1,14 @@
+[Unit]
+Description=DeepInfant Baby Cry Classifier
+# Audio buffers are RAM-only in application code; journald may still log stdout.
+After=multi-user.target
+
+[Service]
+ExecStart=/home/pi/deepinfant/venv/bin/python3 /home/pi/deepinfant/main.py
+WorkingDirectory=/home/pi/deepinfant
+Restart=always
+RestartSec=5
+User=pi
+
+[Install]
+WantedBy=multi-user.target

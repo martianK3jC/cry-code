@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments (often multi‑GB)
+.venv*/
+
+# DeepInfant: regenerated / large local artifacts
+deepinfant/checkpoints/
+deepinfant/data/
+deepinfant/export/
+deepinfant/background_noise/
+deepinfant/**/*.onnx

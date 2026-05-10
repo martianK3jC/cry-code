@@ -1,0 +1,153 @@
+================================================================================
+  ILI9341 SPI TFT (LCD) — FULL SPECIFICATION (.txt)
+================================================================================
+
+  Board: Raspberry Pi 5 (Pi 4 okay with same SPI/GPIO layout).
+  Panel: ILI9341, ~2.8" class; physically often 240×320 portrait; software uses
+         320×240 chip geometry + PIL rotate(-90) for upright UI (see below).
+
+  Canonical code: cry_lcd_onefile.py (display half), lcd_helpers.py, hello_lcd.py
+  Companion file: MIC_SPEC.txt (microphone + SoX — separate)
+  Combined:       LCD_MIC_SPEC.txt (LCD + mic in one document)
+
+================================================================================
+1 — PHYSICAL WIRING (BCM GPIO + 40-pin physical pin)
+================================================================================
+
+  LCD pin       Raspberry Pi
+  ---------     ------------------------------------------
+  VCC           3.3 V
+  GND           GND
+  CS            GPIO 8  (SPI0 CE0)   header pin 24
+  MOSI          GPIO 10 (SPI0 MOSI)   header pin 19
+  SCK           GPIO 11 (SPI0 SCLK) header pin 23
+  DC            GPIO 24               header pin 18
+  RST           GPIO 25               header pin 22
+  LED / BL      3.3 V (always on for this build)
+
+  BACKLIGHT
+  ---------
+  Do not use luma default GPIO18 backlight — tie BL to 3.3 V.
+  In software: backlight=lambda _: None (noop) so BL is not toggled on GPIO18.
+
+  TOUCH
+  -----
+  Not used (display-only).
+
+================================================================================
+2 — SPI / SPIDEV
+================================================================================
+
+  SPI_PORT              0
+  SPI_DEVICE             0
+  Linux device          /dev/spidev0.0
+
+  gpio_DC (luma.spi)    24
+  gpio_RST (luma.spi)   25
+
+  SPI_SPEED_HZ (target)  1000000  (apply _nearest_spi_hz before passing to luma)
+
+  LUMA bus_speed_hz MUST be one of (Hz):
+
+    500000, 1000000, 2000000, 4000000, 8000000,
+    16000000, 20000000, 24000000, 28000000, 32000000,
+    36000000, 40000000, 44000000, 48000000, 50000000, 52000000
+
+  transfer_size          256
+  reset_hold_time        0.15
+  reset_release_time     0.15
+
+================================================================================
+3 — ILI9341 VIA LUMA.LCD
+================================================================================
+
+  ili9341(
+      spi(...) ,
+      width=320,
+      height=240,
+      rotate=0,
+      framebuffer=diff_to_previous(),
+      bgr=True,
+      backlight=lambda _on: None,
+  )
+
+  DISPLAY_WIDTH           320
+  DISPLAY_HEIGHT         240
+  rotate                   0
+  framebuffer             diff_to_previous()   (locked setup; not full_frame)
+  bgr                     True
+
+================================================================================
+4 — PORTRAIT UI PATTERN (VALIDATED)
+================================================================================
+
+  Constants (match code):
+
+    PORTRAIT_W = 240
+    PORTRAIT_H = 320
+
+  Steps:
+    1. Image.new("RGB", (240, 320), "black")
+    2. ImageDraw.Draw; multiline_text(..., align="center", ...) white fill typical
+    3. rotated = canvas.rotate(-90, expand=True)   → 320×240
+    4. device.display(rotated)
+
+================================================================================
+5 — PYTHON IMPORTS (CORRECT NAMES)
+================================================================================
+
+  Package is luma.core — NOT “luma.cnowore” (common typo).
+
+    from luma.core.framebuffer import diff_to_previous
+    from luma.core.interface.serial import spi
+    from luma.lcd.device import ili9341
+
+  spi(...) keyword names:
+
+    port=0
+    device=0
+    gpio_DC=24
+    gpio_RST=25
+    bus_speed_hz=<snapped_hz>
+    transfer_size=256
+    reset_hold_time=0.15
+    reset_release_time=0.15
+
+================================================================================
+6 — FONT PATHS (OPTIONAL)
+================================================================================
+
+    /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+    /usr/share/fonts/TTF/DejaVuSans-Bold.ttf
+    /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+
+  Fallback: ImageFont.load_default()
+  APT: sudo apt install fonts-dejavu-core
+
+================================================================================
+7 — STABILITY NOTES
+================================================================================
+
+  - Weak wiring: lower SPI toward minimum luma HZ (500000) before rewriting code.
+  - Smaller transfer_size vs 4096 can help burst noise on dupont wires.
+  - Disable other SPI0 users during tests.
+
+================================================================================
+8 — PYTHON DEPS FOR LCD ONLY (TYPICAL)
+================================================================================
+
+  pip install "luma.lcd>=2.13" "luma.core>=2.5" "Pillow>=10" spidev rpi-lgpio
+
+  APT (GPIO shim + headers):
+
+    sudo apt install python3-dev python3-rpi-lgpio
+
+  Pi 5: isolated venv needs rpi-lgpio and/or:
+
+    python3 -m venv --system-site-packages .venv
+
+  Enable SPI (raspi-config or dtparam=spi=on).
+
+================================================================================
+END LCD_SPEC.txt — sync with cry_lcd_onefile.py
+================================================================================

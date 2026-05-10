@@ -1,0 +1,139 @@
+================================================================================
+PhilCry / DeepInfant — quick commands (authoritative paths for this machine)
+================================================================================
+Repo root:
+  /home/rogineceniza/Music/Cry Code
+Training + export code:
+  deepinfant/          (venv: deepinfant/.venv — create with python -m venv .venv)
+Pi inference (canonical):
+  deepinfant/rpi5/
+
+Hardware notes:  deepinfant/MIC_SPEC.txt  and  deepinfant/LCD_SPEC.txt
+Pi bring-up:     deepinfant/rpi5/host_setup/README.md
+
+
+--------------------------------------------------------------------------------
+1) Laptop — full CNN14 pipeline (recommended)
+--------------------------------------------------------------------------------
+Runs: preprocess → rebuild Filipino manifest → dataset → SMOTE → train →
+evaluate → evaluate_domain_age → export (copies ONNX & friends into rpi5/).
+
+cd "/home/rogineceniza/Music/Cry Code/deepinfant"
+source .venv/bin/activate
+python run_pipeline.py
+
+Optional args after run_pipeline.py are forwarded only to evaluate_domain_age.py, e.g.:
+  python run_pipeline.py --finetune \
+    --filipino_train_csv ../data/splits/filipino/train.csv \
+    --filipino_val_csv ../data/splits/filipino/val.csv
+
+
+--------------------------------------------------------------------------------
+2) Laptop — fresh data / checkpoints (nuclear reset, then manual steps)
+--------------------------------------------------------------------------------
+cd "/home/rogineceniza/Music/Cry Code/deepinfant"
+source .venv/bin/activate
+
+rm -rf checkpoints/* export/* eval_study/* \
+  data/splits/* \
+  data/processed/donate_a_cry/* \
+  data/processed/filipino_cries/*
+
+cd cnn14
+python preprocess.py
+python rebuild_filipino_manifest.py
+python dataset.py
+python smote_embeddings.py
+python train.py --phase all
+python evaluate.py
+python evaluate_domain_age.py
+python export.py
+
+
+--------------------------------------------------------------------------------
+3) Training — single phase (from cnn14/)
+--------------------------------------------------------------------------------
+cd "/home/rogineceniza/Music/Cry Code/deepinfant"
+source .venv/bin/activate
+cd cnn14
+
+# Phase 3 only (typical resume — needs prior checkpoints as train.py expects)
+python train.py --phase 3
+
+# Phase 2 only (needs phase 1 checkpoint for sensible results)
+python train.py --phase 2
+
+# All phases
+python train.py --phase all
+# same as:
+python train.py
+
+
+--------------------------------------------------------------------------------
+4) ONNX export only (no retrain)
+--------------------------------------------------------------------------------
+cd "/home/rogineceniza/Music/Cry Code/deepinfant"
+source .venv/bin/activate
+cd cnn14
+
+# Default (Phase 3 deployment model)
+python export.py --onnx-only
+
+# Explicit phase source
+python export.py --onnx-only --from-phase 3
+python export.py --onnx-only --from-phase 2
+
+Outputs:
+  Phase 3: export/philcry_final.onnx  and  deepinfant/rpi5/philcry_final.onnx
+  Phase 2: export/philcry_phase2.onnx  and  deepinfant/rpi5/philcry_phase2.onnx
+
+The Pi loads whatever path onnx_filename in rpi5/config.py points to (default:
+philcry_final.onnx beside main.py or an absolute path you set).
+
+
+--------------------------------------------------------------------------------
+5) Evaluation → push ONNX to Raspberry Pi (replace USER and PI_HOST)
+--------------------------------------------------------------------------------
+cd "/home/rogineceniza/Music/Cry Code/deepinfant"
+source .venv/bin/activate
+cd cnn14
+python evaluate.py
+python export.py --onnx-only
+
+ssh USER@PI_HOST 'mkdir -p /home/rpi5/PhilCry/models'
+scp "/home/rogineceniza/Music/Cry Code/deepinfant/rpi5/philcry_final.onnx" \
+  USER@PI_HOST:/home/rpi5/PhilCry/models/philcry_final.onnx
+ssh USER@PI_HOST 'sudo systemctl restart philcry.service'
+
+Use rpi5/host_setup/install_philcry_service.sh on the Pi to install the systemd
+unit (template: rpi5/host_setup/philcry.service).
+
+
+--------------------------------------------------------------------------------
+6) Confusion matrices (cross-eval comparison)
+--------------------------------------------------------------------------------
+cd "/home/rogineceniza/Music/Cry Code/deepinfant/cnn14"
+"/home/rogineceniza/Music/Cry Code/deepinfant/.venv/bin/python" \
+  cross_eval_compare.py --save-cms
+
+Matrices are written under the project export/ tree as configured by that script.
+
+
+--------------------------------------------------------------------------------
+7) Raspberry Pi — run inference
+--------------------------------------------------------------------------------
+On device (after venv + deps — see rpi5/setup_pi_venv.sh and requirements_rpi5.txt):
+
+cd ~/deepinfant/rpi5    # or your deploy path
+source .venv/bin/activate
+python main.py
+
+Rsync from laptop (exclude local venv — build on Pi):
+  rsync -avz --delete --exclude '.venv' --exclude '__pycache__' \
+    "/home/rogineceniza/Music/Cry Code/deepinfant/rpi5/" \
+    USER@PI_HOST:~/deepinfant/rpi5/
+
+
+================================================================================
+END
+================================================================================

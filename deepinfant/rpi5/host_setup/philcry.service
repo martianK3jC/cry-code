@@ -1,0 +1,28 @@
+[Unit]
+Description=PhilCry infant cry classifier (Raspberry Pi)
+# Infant audio is processed in RAM only (main.py). No application WAV/log files on SD.
+# Stdout may be stored by journald on the boot volume unless you redirect (e.g. StandardOutput=null).
+# Mic/inference do not need WiFi — start as soon as core boot + sound stack are up.
+After=multi-user.target sound.target
+# Uncomment if you rely on WiFi before start:
+# After=network-online.target
+# Wants=network-online.target
+
+[Service]
+Type=simple
+User=PHILCRY_USER
+Group=PHILCRY_USER
+WorkingDirectory=PHILCRY_RPI5_DIR
+Environment=HOME=PHILCRY_HOME
+Environment=PYTHONUNBUFFERED=1
+# Ensure microphone access like an logged-in session
+SupplementaryGroups=audio
+ExecStart=PHILCRY_VENV_PYTHON -u main.py
+# To run the Donate-aligned Phase 2 ONNX instead of the default (Phase 3) file:
+# ExecStart=PHILCRY_VENV_PYTHON -u main.py --onnx philcry_phase2.onnx
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target

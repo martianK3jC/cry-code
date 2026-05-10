@@ -1,0 +1,20 @@
+# PyPI torch/torchaudio wheels (CUDA stack is bundled for Linux as cu121/cu12 libs on recent pip/PyPI).
+# If `uv run` picks Python 3.14+, pinning fails (no torch wheels yet): use Python 3.12 (see .python-version in this folder).
+# Lenovo Legion 5 / NVIDIA: prefer scripts/setup_legion5_training.sh (Linux) or .ps1 (Windows)
+#   — installs torch from CUDA wheel index, then requirements_laptop_no_torch.txt
+# Optional GPU index (same idea):
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu124
+torch==2.3.0
+torchaudio==2.3.0
+librosa==0.10.2
+resampy>=0.4.2
+noisereduce==3.0.2
+soundfile==0.12.1
+numpy==1.26.4
+pandas==2.2.2
+scikit-learn==1.5.0
+imbalanced-learn==0.12.3
+onnx==1.16.1
+onnxruntime==1.18.1
+matplotlib==3.9.0
+tqdm==4.66.4

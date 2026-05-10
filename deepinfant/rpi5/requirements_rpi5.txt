@@ -1,0 +1,18 @@
+# ── Install system deps on the Pi first (Trixie / Bookworm): ─────────────────
+#   sudo apt update && sudo apt install -y swig liblgpio-dev build-essential python3-dev libportaudio2
+#   • swig + liblgpio-dev: build `lgpio` for luma TFT GPIO/SPI
+#   • libportaudio2: runtime for `sounddevice` (I2S / ALSA mic) — without it: PortAudio library not found
+# ─────────────────────────────────────────────────────────────────────────────
+# Pi inference stack. Bookworm (Python 3.11/3.12): all versions install cleanly.
+# Trixie / Python 3.13: onnxruntime 1.18.x has no py3.13 ARM wheels — use >=1.20.
+onnxruntime>=1.20.0,<2
+# Laptop training pins librosa 0.10.2 + numpy 1.26; Pi on Py3.13 needs numpy 2.x — keep librosa recent.
+librosa>=0.10.2,<0.12
+noisereduce>=3.0.2
+soundfile>=0.12.1
+numpy>=2.0,<3
+sounddevice>=0.4.7
+Pillow>=10.3.0
+# Pi 5 / Bookworm+: luma.core[gpio,spi] (rpi-lgpio + spidev), not bare RPi.GPIO
+luma.core[gpio,spi]>=2.5.1
+luma.lcd>=2.11.0
